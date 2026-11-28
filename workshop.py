@@ -10,11 +10,12 @@ most Linux games on Steam ship (one is picked from the Steam library; STEAM_API_
     ./workshop.py --public "what changed"  same, and make the item public
     ./workshop.py --tags-only              only set the tags of the existing item
     ./workshop.py --content-only "note"    only the mod's files; preview, tags and text stay as on Steam
+    ./workshop.py --text-only              only the title and description below, in both languages
     ./workshop.py --gallery                only put demo.gif at the front of the item's image gallery
 
 The first upload creates the item and stores its id in workshop_id; later runs update it.
 Title and description, English and Simplified Chinese, are sent when the item is created, and
-afterwards only with --text, so edits made on the item's Steam page are kept.
+afterwards only with --text or --text-only, so edits made on the item's Steam page are kept.
 
 Two pictures, both optional: preview.png is the item's thumbnail on the Workshop (and in the
 game's mod list), demo.gif is the first picture in the gallery on the item's page. The gallery
@@ -33,14 +34,27 @@ import time
 APP_ID = 4348910
 TITLE = "Turbo Stacker"
 DESCRIPTION = (
-    "Use a Hypertech Turbo Booster on another one to merge them. The new one gains 100 charge speed "
-    "plus the inherited charge and charge speed of the merged boosters.\n"
+    "In current Beta (1.0.0), the hypertech smuggler sells multiple Hypertech turbo booster, however, "
+    "only the first one is useful.\n"
     "\n"
-    "A consumed booster no longer destroys its battery."
+    "This mod allows you to use a hypertech turbo booster on another one to merge them. The new one gains "
+    "100 charge speed plus the inherited charge and charge speed of the merged boosters.\n"
+    "\n"
+    "Additional bug fix: A consumed booster no longer destroys its battery.\n"
+    "\n"
+    "Source code: [url=https://github.com/Catoverflow/turbo-merge]GitHub[/url]"
 )
 # What Steam shows to people who use it in Simplified Chinese; sent together with the text above.
-TITLE_ZH = "超科技涡轮叠叠乐"
-DESCRIPTION_ZH = "可以用超科技涡轮增压器给另一个超科技涡轮增压器加速，新的增压器继承二者的速度和已有充能并获得额外的100充能速度。同时修复了被消耗的增压器电池被吞的bug。"
+TITLE_ZH = "合成大涡轮"
+DESCRIPTION_ZH = (
+    "当前beta版（1.0.0）超科技走私贩会卖多个超科技涡轮，但是只有第一个涡轮有用。\n"
+    "\n"
+    "这个mod让你可以用超科技涡轮给另一个超科技涡轮加速，新的涡轮继承二者的速度和已有充能并获得额外的100充能速度（献祭加成）。\n"
+    "\n"
+    "同时顺手修复了被消耗的增压器电池被吞的bug。\n"
+    "\n"
+    "源码：[url=https://github.com/Catoverflow/turbo-merge]GitHub[/url]"
+)
 # Sent as the item's whole tag list on every upload.
 TAGS = ["QoL", "Quality of Life", "Utilities"]
 
@@ -293,6 +307,8 @@ def main():
     parser.add_argument("--check", action="store_true", help="connect to Steam and stop; nothing is uploaded")
     parser.add_argument("--tags-only", action="store_true", help="only set the tags of the existing item")
     parser.add_argument("--text", action="store_true", help="also send the title and description")
+    parser.add_argument("--text-only", action="store_true",
+                        help="send only the title and description, English and Simplified Chinese; nothing is built or uploaded")
     parser.add_argument("--content-only", action="store_true",
                         help="send only the mod's files and the change note; leave the preview, tags, text and visibility as they are on Steam")
     parser.add_argument("--gallery", action="store_true",
@@ -310,6 +326,8 @@ def main():
         fail("--content-only updates an existing item and takes no other option")
     if args.gallery and (not item or args.tags_only or args.text or args.visibility):
         fail("--gallery updates an existing item and takes no other option")
+    if args.text_only and (not item or args.tags_only or args.text or args.visibility or args.gallery or args.content_only):
+        fail("--text-only updates an existing item and takes no other option")
     if args.gallery and not os.path.isfile(GALLERY):
         fail("no picture at " + GALLERY)
     # Steam answers LimitExceeded to an update that carries a picture of 1 MB or more.
@@ -318,7 +336,7 @@ def main():
             fail("%s is %d bytes; Steam takes pictures under 1 MB" % (os.path.basename(picture), os.path.getsize(picture)))
     if args.tags_only and not item:
         fail("--tags-only needs an existing item; put its id in " + ID_FILE)
-    if not args.check and not args.tags_only and not args.gallery:
+    if not args.check and not args.tags_only and not args.gallery and not args.text_only:
         subprocess.run([os.path.join(HERE, "build.sh")], check=True)
 
     # This script connects to Steam as the game. Done while the game itself runs, Steam sees a
@@ -372,6 +390,12 @@ def main():
                 print("Uploading: content only")
                 call = lib.SteamAPI_ISteamUGC_SubmitItemUpdate(ugc, handle, args.note.encode("utf-8"))
                 return wait(lib, utils, call, SubmitItemUpdateResult(), SUBMIT_ITEM_UPDATE_RESULT, progress_of(handle))
+            if args.text_only:
+                lib.SteamAPI_ISteamUGC_SetItemTitle(ugc, handle, TITLE.encode("utf-8"))
+                lib.SteamAPI_ISteamUGC_SetItemDescription(ugc, handle, DESCRIPTION.encode("utf-8"))
+                print("Uploading: title and description only")
+                call = lib.SteamAPI_ISteamUGC_SubmitItemUpdate(ugc, handle, b"")
+                return wait(lib, utils, call, SubmitItemUpdateResult(), SUBMIT_ITEM_UPDATE_RESULT, progress_of(handle))
             if args.gallery:
                 if replace_gallery:
                     ok = lib.SteamAPI_ISteamUGC_UpdateItemPreviewFile(ugc, handle, 0, GALLERY.encode("utf-8"))
@@ -415,7 +439,7 @@ def main():
             outcome = submit()
         if outcome.result != 1:
             fail("Steam refused the update: " + result_name(outcome.result))
-        if (created or args.text) and not args.content_only and not args.gallery and not args.tags_only:
+        if (created or args.text or args.text_only) and not args.content_only and not args.gallery and not args.tags_only:
             # An update carries text for one language; the one above was the item's main (English) text.
             handle = lib.SteamAPI_ISteamUGC_StartItemUpdate(ugc, APP_ID, item)
             lib.SteamAPI_ISteamUGC_SetItemUpdateLanguage(ugc, handle, b"schinese")
