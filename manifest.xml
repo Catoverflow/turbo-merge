@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModManifest>
+  <ID>turbo_merge</ID>
+  <Name>Turbo Stacker</Name>
+  <Author>catoverflow</Author>
+  <ModVersion>1.0.0</ModVersion>
+  <Description>Use a Hypertech Turbo Booster on another one to merge them. The new one gains 100 charge speed plus the inherited charge and charge speed of the merged boosters.</Description>
+
+  <!-- 0.46D is what the release build calls itself; 1.0.0 is the beta branch. -->
+  <GameVersions>
+    <Version>0.46D</Version>
+    <Version>1.0.0</Version>
+  </GameVersions>
+
+  <Prerequisites />
+
+  <Assemblies>
+    <Assembly>TurboMerge.dll</Assembly>
+  </Assemblies>
+
+  <!-- Only Harmony patches on the game's own turbo booster code. -->
+  <Capabilities />
+</ModManifest>
