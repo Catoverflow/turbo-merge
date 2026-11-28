@@ -6,7 +6,7 @@ A mod for Probably Stolen. Use a Hypertech Turbo Booster on another one to merge
 
 A consumed booster no longer destroys its battery.
 
-超科技涡轮叠叠乐：可以用超科技涡轮增压器给另一个超科技涡轮增压器加速，新的增压器继承二者的速度和已有充能并获得额外的100充能速度。同时修复了被消耗的增压器电池被吞的bug。
+合成大涡轮：可以用超科技涡轮增压器给另一个超科技涡轮增压器加速，新的增压器继承二者的速度和已有充能并获得额外的100充能速度。同时修复了被消耗的增压器电池被吞的bug。
 
 ## Install
 
