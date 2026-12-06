@@ -17,7 +17,7 @@ fi
 if command -v csc >/dev/null 2>&1; then compiler=csc; else compiler=mcs; fi
 
 rm -rf "$out"
-mkdir -p "$out"
+mkdir -p "$out/Localization"
 
 "$compiler" -nologo -target:library -optimize+ -debug- -nostdlib -noconfig -langversion:7.3 \
 	-out:"$out/TurboMerge.dll" \
@@ -38,6 +38,7 @@ mkdir -p "$out"
 	"$here/src/TurboMerge.cs"
 
 cp "$here/manifest.xml" "$out/manifest.xml"
+cp "$here"/Localization/*.csv "$out/Localization/"
 # Shown in the game's mod list for a local copy, and when Steam's preview is unavailable.
 if [ -f "$here/preview.png" ]; then cp "$here/preview.png" "$out/preview.png"; fi
 echo "Built $out"
