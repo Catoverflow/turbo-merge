@@ -6,10 +6,7 @@
   <ModVersion>1.1.1</ModVersion>
   <Description>Use a Hypertech Turbo Booster on another one to merge them. The new one gains 100 charge speed plus the inherited charge and charge speed of the merged boosters. The bonus can be changed in the mod settings.</Description>
 
-  <!-- 0.46D is what the release build calls itself; 1.0.0 and 1.0.1 are beta branches. -->
   <GameVersions>
-    <Version>0.46D</Version>
-    <Version>1.0.0</Version>
     <Version>1.0.1</Version>
   </GameVersions>
 
