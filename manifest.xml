@@ -4,7 +4,7 @@
   <Name>Turbo Stacker</Name>
   <Author>catoverflow</Author>
   <ModVersion>1.1.2</ModVersion>
-  <Description>Use a Hypertech Turbo Booster on another one to merge them. The new one gains 100 charge speed plus the inherited charge and charge speed of the merged boosters. The bonus can be changed in the mod settings.</Description>
+  <Description>Use a Hypertech Turbo Booster on another one to merge them. The new one gains 100 charge speed plus the inherited charge and charge speed of the merged boosters. Hypertech Module Programmers merge the same way and gain 20 charges per night. The bonuses can be changed in the mod settings.</Description>
 
   <GameVersions>
     <Version>1.0.1</Version>

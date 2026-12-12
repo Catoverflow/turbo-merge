@@ -24,7 +24,14 @@ using HarmonyLib;
 // its battery. Here the power source is moved out first, in both cases: into the other
 // booster if that has none and takes it, else next to the booster it was in.
 //
-// The only thing the mod saves is its setting: charge and charge speed are the game's own values.
+// A Hypertech Module Programmer used on another one is merged the same way. The other one gets
+// 20 more charges per night (changed in the settings), the upgrades the consumed one had and
+// the charges it had stored. Its power draw goes up with its charges per night, as it does for
+// the game's own upgrade, so each night its power source has to give all of it: an Energy Cell
+// soon cannot, a Current Converter or a Hypertech Battery can. Before the consumed programmer
+// goes, its power source and its module are moved out.
+//
+// The only thing the mod saves is its settings: charges and rates are the game's own values.
 namespace TurboMerge
 {
 	public class Mod : IMod
@@ -82,9 +89,40 @@ namespace TurboMerge
 			return Math.Max(0, booster.GetTagReadonly(MachineTurboBoosterAdv.CURRENT_CHARGE_TAG).GetInt());
 		}
 
-		static int Fit(long value)
+		public static int Fit(long value)
 		{
 			return (int)Math.Min(int.MaxValue, Math.Max(0L, value));
+		}
+	}
+
+	// A Hypertech Module Programmer used on another one.
+	internal static class Programmers
+	{
+		public static bool Applies(GameItem source, GameItem target)
+		{
+			return Merge.enabled && source != null && target != null && source != target
+				&& ModuleProgrammerHelper.IsHypertech(source) && ModuleProgrammerHelper.IsHypertech(target)
+				&& GeneralHelper.IsItemOwned(source) && GeneralHelper.IsItemOwned(target);
+		}
+
+		public static void Into(GameItem source, GameItem target)
+		{
+			if (!Power.MoveOut(source, target)) return;
+
+			// In the game's units: a charge is HYPERTECH_UPGRADE_RATE energy.
+			int rate = Merge.Fit((long)ModuleProgrammerHelper.GetNightlyRate(target)
+				+ (long)Settings.ProgrammerBonus * ModuleProgrammerHelper.HYPERTECH_UPGRADE_RATE
+				+ ModuleProgrammerHelper.GetNightlyRate(source) - ModuleProgrammerHelper.HYPERTECH_BASE_RATE);
+			int energy = Merge.Fit((long)ModuleProgrammerHelper.GetEnergy(target) + ModuleProgrammerHelper.GetEnergy(source));
+
+			target.ModifyTag(ModuleProgrammerHelper.HYPERTECH_RATE_INT, state => state.Enable().SetInt(rate));
+			target.ModifyTag(ModuleProgrammerHelper.CHARGE_INT, state => state.Enable().SetInt(energy));
+			// The power draw is the rate, as the game's upgrade sets it.
+			target.ModifyTag("machinery_drawn_power", state => state.Enable().SetInt(rate));
+			target.ModifyTag("MACHINERY_DRAWN_POWER_BASE", state => state.Enable().SetInt(rate));
+
+			AudioManager.Instance.Play2("turbo");
+			source.Destroy();
 		}
 	}
 
@@ -93,13 +131,21 @@ namespace TurboMerge
 		// What 20 Advanced Turbo Boosters add.
 		public const int DEFAULT_BONUS = 20 * MachineTurboBoosterAdv.HYPERTECH_UPGRADE_RATE;
 
-		// Stored in English; Title shows it in the game's language.
+		// What 20 Module Programmers add.
+		public const int DEFAULT_PROGRAMMER_BONUS = 20;
+
+		// Stored in English; Title shows them in the game's language.
 		public const string SECTION = "Hypertech Turbo Booster";
 
-		static ConfigEntry<int> bonus;
+		public const string PROGRAMMER_SECTION = "Hypertech Module Programmer";
+
+		static ConfigEntry<int> bonus, programmerBonus;
 
 		// Charge speed a merge adds on top of both boosters' own.
 		public static int Bonus => (bonus != null) ? Math.Max(0, bonus.Value) : DEFAULT_BONUS;
+
+		// Charges per night a merge adds on top of both programmers' own.
+		public static int ProgrammerBonus => (programmerBonus != null) ? Math.Max(0, programmerBonus.Value) : DEFAULT_PROGRAMMER_BONUS;
 
 		public static void Init()
 		{
@@ -107,12 +153,14 @@ namespace TurboMerge
 			bonus = ModConfig.For(Mod.ID).Define("Bonus", DEFAULT_BONUS, SECTION, () => ModHelper.GetLocalized(Mod.ID, "cfg_bonus", new object[0]));
 			// A negative number is applied as 0, and shown as 0.
 			bonus.OnChanged += value => { if (value < 0) bonus.Set(0); };
+			programmerBonus = ModConfig.For(Mod.ID).Define("ProgrammerBonus", DEFAULT_PROGRAMMER_BONUS, PROGRAMMER_SECTION, () => ModHelper.GetLocalized(Mod.ID, "cfg_programmer_bonus", new object[0]));
+			programmerBonus.OnChanged += value => { if (value < 0) programmerBonus.Set(0); };
 			Title.Apply();
 		}
 	}
 
 	// The settings window shows a section by the name it was defined with. These patches show
-	// the booster's name in the game's language instead, in this mod's window only. They are
+	// the item's name in the game's language instead, in this mod's window only. They are
 	// put on by hand so that, should they fail, merging still works.
 	internal static class Title
 	{
@@ -150,8 +198,9 @@ namespace TurboMerge
 		{
 			try
 			{
-				if (ours && __0 == Settings.SECTION && __1 == "section_" + Settings.SECTION)
-					__0 = LocHelper.GetLocalizedItem("item_turbo_booster_hypertech_name", new object[0]);
+				if (!ours || __1 != "section_" + __0) return;
+				if (__0 == Settings.SECTION) __0 = LocHelper.GetLocalizedItem("item_turbo_booster_hypertech_name", new object[0]);
+				else if (__0 == Settings.PROGRAMMER_SECTION) __0 = LocHelper.GetLocalizedItem("item_module_programmer_hypertech_name", new object[0]);
 			}
 			catch (Exception e)
 			{
@@ -162,19 +211,31 @@ namespace TurboMerge
 
 	internal static class Power
 	{
-		// Destroying a booster destroys what is in its power slot. False if there is a power
-		// source and no place to put it, in which case the booster should be left alone.
+		// Destroying an item destroys what is in it. Its power source goes into the other item's
+		// empty power slot if that takes it; that and the rest (a programmer's module) else next
+		// to either item. False if something has no place, in which case leave the item alone.
 		public static bool MoveOut(GameItem source, GameItem target)
 		{
 			GameSlotInventory slot = MachineHelper.GetBatterySlot(source);
 			GameItem cell = (slot != null) ? slot.childItem : null;
-			if (cell == null) return true;
-
 			GameSlotInventory spare = MachineHelper.GetBatterySlot(target);
-			if (spare != null && spare.childItem == null) GraphUtils.TryAcceptAll(spare, cell);
-			if (cell.parentInventory == slot && source.parentInventory != null) GraphUtils.TryAcceptAll(source.parentInventory, cell);
-			if (cell.parentInventory == slot && target.parentInventory != null) GraphUtils.TryAcceptAll(target.parentInventory, cell);
-			return cell.parentInventory != slot;
+			if (cell != null && spare != null && spare.childItem == null) GraphUtils.TryAcceptAll(spare, cell);
+
+			bool left = false;
+			foreach (GameItem item in GraphUtils.FindAllChildrenType<GameItem>(source, null, null))
+			{
+				if (!In(item, source)) continue;
+				if (source.parentInventory != null) GraphUtils.TryAcceptAll(source.parentInventory, item);
+				if (In(item, source) && target.parentInventory != null) GraphUtils.TryAcceptAll(target.parentInventory, item);
+				left |= In(item, source);
+			}
+			return !left;
+		}
+
+		// Lies directly in one of item's own slots or grids.
+		static bool In(GameItem item, GameItem owner)
+		{
+			return item.parentInventory != null && item.parentInventory.GetParentItem() == owner;
 		}
 	}
 
@@ -212,6 +273,24 @@ namespace TurboMerge
 			{
 				if (Merge.Applies(source, target)) Merge.Into(source, target);
 				else if (boost != null) boost(source, target);
+			};
+		}
+	}
+
+	// Every Hypertech Module Programmer is built here, saved ones included.
+	[HarmonyPatch(typeof(ModuleProgrammerHelper), nameof(ModuleProgrammerHelper.CreateHypertech))]
+	internal static class ProgrammerPatch
+	{
+		static void Postfix(GameItem __result)
+		{
+			if (__result == null) return;
+			__result.mayThisTargetItemFunc += Programmers.Applies;
+			__result.canThisTargetItemFunc += Programmers.Applies;
+			Action<GameItem, GameItem> use = __result.onThisTargetItemFunc;
+			__result.onThisTargetItemFunc = (source, target) =>
+			{
+				if (Programmers.Applies(source, target)) Programmers.Into(source, target);
+				else if (use != null) use(source, target);
 			};
 		}
 	}
